@@ -1,6 +1,7 @@
 package com.demo.orderengine.controller;
 
 import com.demo.orderengine.domain.Order;
+import com.demo.orderengine.dto.CancelOrderRequest;
 import com.demo.orderengine.dto.CreateOrderRequest;
 import com.demo.orderengine.service.OrderService;
 import jakarta.validation.Valid;
@@ -35,7 +36,7 @@ public class OrderController {
     }
 
     @DeleteMapping("/{id}/cancel")
-    public Order cancelOrder(@PathVariable UUID id) {
-        return orderService.cancelOrder(id);
+    public Order cancelOrder(@PathVariable UUID id, @Valid @RequestBody CancelOrderRequest request) {
+        return orderService.cancelOrder(id, request);
     }
 }

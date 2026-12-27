@@ -4,7 +4,13 @@ import SockJS from 'sockjs-client';
 import NavBar from '../components/NavBar';
 import { getOrdersByCustomer, cancelOrder, BASE_URL } from '../api/orderApi';
 import { useAuth } from '../context/AuthContext';
-import type { Order, OrderStatus, OrderStatusMessage } from '../types';
+import type {
+  CancellationReasonCategory,
+  Order,
+  OrderStatus,
+  OrderStatusMessage,
+} from '../types';
+import { CANCELLATION_REASON_LABELS } from '../types';
 import styles from './OrdersPage.module.css';
 
 const CANCELLABLE: OrderStatus[] = ['CREATED', 'RESERVED', 'PAID'];
@@ -38,6 +44,9 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [cancelFormOrderId, setCancelFormOrderId] = useState<string | null>(null);
+  const [reasonCategory, setReasonCategory] = useState<CancellationReasonCategory | ''>('');
+  const [reasonDetail, setReasonDetail] = useState('');
   const stompClientRef = useRef<Client | null>(null);
 
   useEffect(() => {
@@ -71,11 +80,28 @@ export default function OrdersPage() {
     };
   }, [customerName]);
 
+  const openCancelForm = (id: string) => {
+    setCancelFormOrderId(id);
+    setReasonCategory('');
+    setReasonDetail('');
+  };
+
+  const closeCancelForm = () => {
+    setCancelFormOrderId(null);
+    setReasonCategory('');
+    setReasonDetail('');
+  };
+
+  const canSubmitCancel =
+    reasonCategory !== '' && (reasonCategory !== 'OTHER' || reasonDetail.trim() !== '');
+
   const handleCancel = async (id: string) => {
+    if (!canSubmitCancel) return;
     setCancellingId(id);
     try {
-      const res = await cancelOrder(id);
+      const res = await cancelOrder(id, reasonCategory, reasonDetail.trim() || undefined);
       setOrders(prev => prev.map(o => (o.id === id ? res.data : o)));
+      closeCancelForm();
     } finally {
       setCancellingId(null);
     }
@@ -117,17 +143,76 @@ export default function OrdersPage() {
                       {new Date(order.createdAt).toLocaleString()}
                     </span>
                   </div>
+                  {order.cancellationReasonCategory && (
+                    <div className={styles.field}>
+                      <span className={styles.fieldLabel}>Cancellation Reason</span>
+                      <span className={styles.fieldValue}>
+                        {CANCELLATION_REASON_LABELS[order.cancellationReasonCategory]}
+                        {order.cancellationReasonDetail
+                          ? ` — ${order.cancellationReasonDetail}`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
-                {CANCELLABLE.includes(order.status) && (
-                  <button
-                    className={styles.cancelBtn}
-                    onClick={() => handleCancel(order.id)}
-                    disabled={cancellingId === order.id}
-                  >
-                    {cancellingId === order.id ? 'Cancelling…' : 'Cancel Order'}
-                  </button>
-                )}
+                {CANCELLABLE.includes(order.status) &&
+                  (cancelFormOrderId === order.id ? (
+                    <div className={styles.cancelForm}>
+                      <label className={styles.fieldLabel} htmlFor={`reason-${order.id}`}>
+                        Why are you cancelling?
+                      </label>
+                      <select
+                        id={`reason-${order.id}`}
+                        className={styles.reasonSelect}
+                        value={reasonCategory}
+                        onChange={e =>
+                          setReasonCategory(e.target.value as CancellationReasonCategory | '')
+                        }
+                      >
+                        <option value="">Select a reason…</option>
+                        {Object.entries(CANCELLATION_REASON_LABELS).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+
+                      {reasonCategory === 'OTHER' && (
+                        <textarea
+                          className={styles.reasonDetail}
+                          placeholder="Please tell us more (required)"
+                          value={reasonDetail}
+                          onChange={e => setReasonDetail(e.target.value)}
+                          maxLength={500}
+                        />
+                      )}
+
+                      <div className={styles.cancelFormActions}>
+                        <button
+                          className={styles.cancelBtn}
+                          onClick={() => handleCancel(order.id)}
+                          disabled={!canSubmitCancel || cancellingId === order.id}
+                        >
+                          {cancellingId === order.id ? 'Cancelling…' : 'Confirm Cancellation'}
+                        </button>
+                        <button
+                          className={styles.nevermindBtn}
+                          onClick={closeCancelForm}
+                          disabled={cancellingId === order.id}
+                        >
+                          Nevermind
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      className={styles.cancelBtn}
+                      onClick={() => openCancelForm(order.id)}
+                    >
+                      Cancel Order
+                    </button>
+                  ))}
               </div>
             ))}
           </div>

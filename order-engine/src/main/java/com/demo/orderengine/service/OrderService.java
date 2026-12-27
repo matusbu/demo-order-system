@@ -1,8 +1,10 @@
 package com.demo.orderengine.service;
 
+import com.demo.orderengine.domain.CancellationReasonCategory;
 import com.demo.orderengine.domain.Order;
 import com.demo.orderengine.domain.OrderEvent;
 import com.demo.orderengine.domain.OrderStatus;
+import com.demo.orderengine.dto.CancelOrderRequest;
 import com.demo.orderengine.dto.CreateOrderRequest;
 import com.demo.orderengine.dto.OrderStatusMessage;
 import com.demo.orderengine.dto.PaymentWebhookRequest;
@@ -68,12 +70,20 @@ public class OrderService {
     }
 
     @Transactional
-    public Order cancelOrder(UUID id) {
+    public Order cancelOrder(UUID id, CancelOrderRequest request) {
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new OrderNotFoundException(id));
 
+        if (request.reasonCategory() == CancellationReasonCategory.OTHER
+                && (request.reasonDetail() == null || request.reasonDetail().isBlank())) {
+            throw new InvalidCancellationReasonException(
+                    "reasonDetail is required when reasonCategory is OTHER");
+        }
+
         OrderStatus newStatus = applyTransition(order.getId(), order.getStatus(), OrderEvent.USER_CANCELLED);
         order.setStatus(newStatus);
+        order.setCancellationReasonCategory(request.reasonCategory());
+        order.setCancellationReasonDetail(request.reasonDetail());
         order.setUpdatedAt(LocalDateTime.now());
         order = orderRepository.save(order);
         publishStatusUpdate(order);

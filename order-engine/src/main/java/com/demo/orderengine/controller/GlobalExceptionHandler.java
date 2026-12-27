@@ -1,5 +1,6 @@
 package com.demo.orderengine.controller;
 
+import com.demo.orderengine.service.InvalidCancellationReasonException;
 import com.demo.orderengine.service.OrderNotFoundException;
 import com.demo.orderengine.statemachine.IllegalStateTransitionException;
 import org.slf4j.Logger;
@@ -24,6 +25,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalStateTransitionException.class)
     ProblemDetail handleIllegalTransition(IllegalStateTransitionException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidCancellationReasonException.class)
+    ProblemDetail handleInvalidCancellationReason(InvalidCancellationReasonException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

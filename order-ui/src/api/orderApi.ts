@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { Order } from '../types';
+import type { CancellationReasonCategory, Order } from '../types';
 
 export const BASE_URL = import.meta.env.VITE_ORDER_ENGINE_URL ?? 'http://localhost:8080';
 
@@ -11,5 +11,11 @@ export const createOrder = (customerName: string, productName: string, quantity:
 export const getOrdersByCustomer = (customerName: string) =>
   api.get<Order[]>('/orders', { params: { customerName } });
 
-export const cancelOrder = (id: string) =>
-  api.delete<Order>(`/orders/${id}/cancel`);
+export const cancelOrder = (
+  id: string,
+  reasonCategory: CancellationReasonCategory,
+  reasonDetail?: string
+) =>
+  api.delete<Order>(`/orders/${id}/cancel`, {
+    data: { reasonCategory, reasonDetail },
+  });

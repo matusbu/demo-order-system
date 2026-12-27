@@ -1,7 +1,9 @@
 package com.demo.orderengine.integration;
 
+import com.demo.orderengine.domain.CancellationReasonCategory;
 import com.demo.orderengine.domain.Order;
 import com.demo.orderengine.domain.OrderStatus;
+import com.demo.orderengine.dto.CancelOrderRequest;
 import com.demo.orderengine.repository.OrderRepository;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +15,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -152,7 +155,8 @@ class OrderIntegrationIT {
 
         ResponseEntity<Map> response = restTemplate.exchange(
                 "/orders/{id}/cancel", org.springframework.http.HttpMethod.DELETE,
-                null, Map.class, order.getId());
+                new HttpEntity<>(new CancelOrderRequest(CancellationReasonCategory.CHANGED_MIND, null)),
+                Map.class, order.getId());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().get("status")).isEqualTo("CANCELLED");
@@ -168,13 +172,44 @@ class OrderIntegrationIT {
 
         ResponseEntity<Map> response = restTemplate.exchange(
                 "/orders/{id}/cancel", org.springframework.http.HttpMethod.DELETE,
-                null, Map.class, order.getId());
+                new HttpEntity<>(new CancelOrderRequest(CancellationReasonCategory.CHANGED_MIND, null)),
+                Map.class, order.getId());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody().get("status")).isEqualTo("RELEASING_RESERVATION");
         assertThat(orderRepository.findById(order.getId())).isPresent()
                 .get().extracting(Order::getStatus).isEqualTo(OrderStatus.RELEASING_RESERVATION);
         assertThat(stockServiceTestDouble.cancelReservationOrderIds).containsExactly(order.getId().toString());
+    }
+
+    @Test
+    void cancelOrder_fromReserved_persistsReasonImmediately_beforeCompensationCompletes() {
+        Order order = savedOrder("alice", OrderStatus.RESERVED, LocalDateTime.now());
+
+        ResponseEntity<Map> response = restTemplate.exchange(
+                "/orders/{id}/cancel", org.springframework.http.HttpMethod.DELETE,
+                new HttpEntity<>(new CancelOrderRequest(CancellationReasonCategory.OTHER, "No longer needed")),
+                Map.class, order.getId());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Order persisted = orderRepository.findById(order.getId()).orElseThrow();
+        assertThat(persisted.getStatus()).isEqualTo(OrderStatus.RELEASING_RESERVATION);
+        assertThat(persisted.getCancellationReasonCategory()).isEqualTo(CancellationReasonCategory.OTHER);
+        assertThat(persisted.getCancellationReasonDetail()).isEqualTo("No longer needed");
+    }
+
+    @Test
+    void cancelOrder_otherCategoryWithoutDetail_returns400_andDoesNotCancelOrder() {
+        Order order = savedOrder("alice", OrderStatus.CREATED, LocalDateTime.now());
+
+        ResponseEntity<Map> response = restTemplate.exchange(
+                "/orders/{id}/cancel", org.springframework.http.HttpMethod.DELETE,
+                new HttpEntity<>(new CancelOrderRequest(CancellationReasonCategory.OTHER, null)),
+                Map.class, order.getId());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(orderRepository.findById(order.getId())).isPresent()
+                .get().extracting(Order::getStatus).isEqualTo(OrderStatus.CREATED);
     }
 
     // ── POST /webhook/stock ───────────────────────────────────────────────────

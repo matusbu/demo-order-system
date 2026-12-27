@@ -34,4 +34,9 @@ public class Order {
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
+
+    @Enumerated(EnumType.STRING)
+    private CancellationReasonCategory cancellationReasonCategory;
+
+    private String cancellationReasonDetail;
 }

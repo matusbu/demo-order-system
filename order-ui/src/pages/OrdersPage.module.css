@@ -114,3 +114,55 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+.cancelForm {
+  margin-top: 16px;
+  padding: 16px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reasonSelect {
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  color: #111827;
+  background: #fff;
+}
+
+.reasonDetail {
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  color: #111827;
+  min-height: 60px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.cancelFormActions {
+  display: flex;
+  gap: 10px;
+}
+
+.nevermindBtn {
+  padding: 8px 16px;
+  background: #fff;
+  color: #6b7280;
+  border: 1.5px solid #d1d5db;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nevermindBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

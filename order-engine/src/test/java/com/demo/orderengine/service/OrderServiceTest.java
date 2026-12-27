@@ -1,8 +1,10 @@
 package com.demo.orderengine.service;
 
+import com.demo.orderengine.domain.CancellationReasonCategory;
 import com.demo.orderengine.domain.Order;
 import com.demo.orderengine.domain.OrderEvent;
 import com.demo.orderengine.domain.OrderStatus;
+import com.demo.orderengine.dto.CancelOrderRequest;
 import com.demo.orderengine.dto.CreateOrderRequest;
 import com.demo.orderengine.dto.OrderStatusMessage;
 import com.demo.orderengine.dto.PaymentWebhookRequest;
@@ -139,7 +141,7 @@ class OrderServiceTest {
         when(stateMachine.transition(OrderStatus.CREATED, OrderEvent.USER_CANCELLED)).thenReturn(OrderStatus.CANCELLED);
         when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.cancelOrder(id);
+        service.cancelOrder(id, aRequest(CancellationReasonCategory.CHANGED_MIND, null));
 
         verifyNoInteractions(integrationClient);
     }
@@ -153,7 +155,7 @@ class OrderServiceTest {
         when(stateMachine.transition(OrderStatus.RESERVED, OrderEvent.USER_CANCELLED)).thenReturn(OrderStatus.RELEASING_RESERVATION);
         when(orderRepository.save(any())).thenReturn(saved);
 
-        service.cancelOrder(id);
+        service.cancelOrder(id, aRequest(CancellationReasonCategory.CHANGED_MIND, null));
 
         verify(integrationClient).notifyCancelReservation(saved);
         verify(integrationClient, never()).notifyReturnPayment(any());
@@ -168,7 +170,7 @@ class OrderServiceTest {
         when(stateMachine.transition(OrderStatus.PAID, OrderEvent.USER_CANCELLED)).thenReturn(OrderStatus.RETURNING_PAYMENT);
         when(orderRepository.save(any())).thenReturn(saved);
 
-        service.cancelOrder(id);
+        service.cancelOrder(id, aRequest(CancellationReasonCategory.CHANGED_MIND, null));
 
         verify(integrationClient).notifyReturnPayment(saved);
         verify(integrationClient, never()).notifyCancelReservation(any());
@@ -179,7 +181,7 @@ class OrderServiceTest {
         UUID id = UUID.randomUUID();
         when(orderRepository.findById(id)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.cancelOrder(id))
+        assertThatThrownBy(() -> service.cancelOrder(id, aRequest(CancellationReasonCategory.CHANGED_MIND, null)))
                 .isInstanceOf(OrderNotFoundException.class);
     }
 
@@ -191,8 +193,66 @@ class OrderServiceTest {
         when(stateMachine.transition(any(), any()))
                 .thenThrow(new IllegalStateTransitionException(OrderStatus.DELIVERED, OrderEvent.USER_CANCELLED));
 
-        assertThatThrownBy(() -> service.cancelOrder(id))
+        assertThatThrownBy(() -> service.cancelOrder(id, aRequest(CancellationReasonCategory.CHANGED_MIND, null)))
                 .isInstanceOf(IllegalStateTransitionException.class);
+    }
+
+    @Test
+    void cancelOrder_otherCategoryWithoutDetail_throwsInvalidCancellationReasonException() {
+        UUID id = UUID.randomUUID();
+        Order order = anOrder(id, OrderStatus.CREATED);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> service.cancelOrder(id, aRequest(CancellationReasonCategory.OTHER, null)))
+                .isInstanceOf(InvalidCancellationReasonException.class);
+
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void cancelOrder_otherCategoryWithBlankDetail_throwsInvalidCancellationReasonException() {
+        UUID id = UUID.randomUUID();
+        Order order = anOrder(id, OrderStatus.CREATED);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> service.cancelOrder(id, aRequest(CancellationReasonCategory.OTHER, "   ")))
+                .isInstanceOf(InvalidCancellationReasonException.class);
+
+        verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void cancelOrder_validRequest_persistsReasonCategoryAndDetailBeforeSave() {
+        UUID id = UUID.randomUUID();
+        Order order = anOrder(id, OrderStatus.CREATED);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+        when(stateMachine.transition(OrderStatus.CREATED, OrderEvent.USER_CANCELLED)).thenReturn(OrderStatus.CANCELLED);
+        when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.cancelOrder(id, aRequest(CancellationReasonCategory.OTHER, "Gift recipient already has one"));
+
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepository).save(captor.capture());
+        Order saved = captor.getValue();
+        assertThat(saved.getCancellationReasonCategory()).isEqualTo(CancellationReasonCategory.OTHER);
+        assertThat(saved.getCancellationReasonDetail()).isEqualTo("Gift recipient already has one");
+    }
+
+    @Test
+    void cancelOrder_nonOtherCategoryWithoutDetail_succeedsWithNullDetail() {
+        UUID id = UUID.randomUUID();
+        Order order = anOrder(id, OrderStatus.CREATED);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+        when(stateMachine.transition(OrderStatus.CREATED, OrderEvent.USER_CANCELLED)).thenReturn(OrderStatus.CANCELLED);
+        when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.cancelOrder(id, aRequest(CancellationReasonCategory.CHANGED_MIND, null));
+
+        ArgumentCaptor<Order> captor = ArgumentCaptor.forClass(Order.class);
+        verify(orderRepository).save(captor.capture());
+        Order saved = captor.getValue();
+        assertThat(saved.getCancellationReasonCategory()).isEqualTo(CancellationReasonCategory.CHANGED_MIND);
+        assertThat(saved.getCancellationReasonDetail()).isNull();
     }
 
     // --- handleStockWebhook ---
@@ -313,6 +373,10 @@ class OrderServiceTest {
     }
 
     // --- helpers ---
+
+    private CancelOrderRequest aRequest(CancellationReasonCategory category, String detail) {
+        return new CancelOrderRequest(category, detail);
+    }
 
     private Order anOrder(UUID id, OrderStatus status) {
         return Order.builder()
