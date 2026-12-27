@@ -71,7 +71,7 @@ export default function ShopPage() {
         <h2 className={styles.heading}>Apple Products</h2>
         <div className={styles.grid}>
           {PRODUCTS.map(product => (
-            <div key={product.name} className={styles.card}>
+            <div key={product.name} className={styles.card} data-testid={`product-card-${product.name}`}>
               <div className={styles.icon}>{PRODUCT_ICON[product.name]}</div>
               <h3 className={styles.productName}>{product.name}</h3>
               <p className={styles.price}>${product.price.toLocaleString()}</p>

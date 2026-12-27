@@ -120,10 +120,13 @@ export default function OrdersPage() {
         ) : (
           <div className={styles.list}>
             {orders.map(order => (
-              <div key={order.id} className={styles.card}>
+              <div key={order.id} className={styles.card} data-testid={`order-card-${order.id}`}>
                 <div className={styles.cardHeader}>
                   <span className={styles.orderId}>#{order.id}</span>
-                  <span className={`${styles.badge} ${BADGE_CLASS[order.status]}`}>
+                  <span
+                    className={`${styles.badge} ${BADGE_CLASS[order.status]}`}
+                    data-testid="order-status"
+                  >
                     {STATUS_LABELS[order.status]}
                   </span>
                 </div>
@@ -191,6 +194,7 @@ export default function OrdersPage() {
                       <div className={styles.cancelFormActions}>
                         <button
                           className={styles.cancelBtn}
+                          data-testid="confirm-cancellation-button"
                           onClick={() => handleCancel(order.id)}
                           disabled={!canSubmitCancel || cancellingId === order.id}
                         >
